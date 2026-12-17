@@ -109,7 +109,6 @@ runCmd.command('call <callId>')
   .description('Read a native live-call trace by call SID or session UUID (account-level developer key)')
   .option('--profile <name>', 'Credentials profile to use')
   .option('--json', 'Print raw JSON')
-  .option('--langsmith', 'Also resolve its exported LangSmith trace URL')
   .action(runGetCall);
 
 const evalCmd = program

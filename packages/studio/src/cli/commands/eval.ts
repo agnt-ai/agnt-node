@@ -4,9 +4,8 @@
  * runs doing" to one evaluation to the original task, chat and traces.
  *
  * Every review carries the ids of the run it scored. `agnt eval get` prints the
- * follow-up commands: `agnt run task <taskId>` for the full tool-call timeline,
- * `agnt run chat <chatId>` for the conversation, and the LangSmith query for
- * the trace.
+ * follow-up commands: `agnt run task <taskId>` for the full tool-call timeline
+ * and `agnt run chat <chatId>` for the conversation.
  *
  * Needs an ACCOUNT-LEVEL API key: one created without a specific user and
  * without an org, the kind that gives `agnt run` account-wide visibility. A key
@@ -285,14 +284,6 @@ export function renderReview(r: RunReviewRecord): string {
     r.runStartedAt && `${stamp(r.runStartedAt)}${r.runCompletedAt ? ` to ${stamp(r.runCompletedAt)}${spanOf(r.runStartedAt, r.runCompletedAt)}` : ''}`,
   ].filter(Boolean);
   if (facts.length) lines.push(`  ${facts.join(' · ')}`);
-  if (r.task) {
-    // Plain ids keep the double-quoted form the console's hint uses; anything else is quoted for the shell.
-    const metadata = /^[\w-]+$/.test(String(r.task)) ? `"taskId=${r.task}"` : shellQuote(`taskId=${r.task}`);
-    lines.push(
-      `  LangSmith: langsmith run list --metadata ${metadata} --run-type llm --include-io` +
-        '   # the id is an AGNT id, not a LangSmith UUID; `run get` a UUID from the list',
-    );
-  }
 
   const judge = [
     r.judgeModel && `${r.judgeModel}${r.judgeModelTier ? ` (${r.judgeModelTier})` : ''}`,
