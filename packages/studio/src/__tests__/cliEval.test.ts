@@ -224,14 +224,14 @@ describe('agnt eval get', () => {
     expect(text).toContain('Judge: test-judge (medium)');
   });
 
-  it('gives the commands that open the original run and its trace', async () => {
+  it('gives the commands that open the original run', async () => {
     respond({ ok: true, runReview: review() });
     await evalGet(REVIEW_ID, {});
     const text = printed();
     expect(text).toContain(`agnt run task ${TASK}`);
     expect(text).toContain(`agnt run chat ${CHAT}`);
     expect(text).toContain(RUN);
-    expect(text).toContain(`langsmith run list --metadata "taskId=${TASK}"`);
+    expect(text.toLowerCase()).not.toContain('langsmith');
     expect(text).toContain('4m 12s');
   });
 
@@ -606,6 +606,5 @@ describe('a response with the right shape but odd contents', () => {
     await evalGet(REVIEW_ID, {});
     expect(printed()).toContain("agnt run task 'abc; touch X'");
     expect(printed()).toContain("agnt run chat '$(id)'");
-    expect(printed()).toContain("--metadata 'taskId=abc; touch X'");
   });
 });

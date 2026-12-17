@@ -97,7 +97,7 @@ function googleReturns(usageMetadata: any) {
 }
 
 // Inclusive prompt total = uncached input + cache_read + cache_creation.
-// This is what sumInputTokens() reconstructs and what LangSmith wants.
+// This is what sumInputTokens() reconstructs and what a cost/usage consumer expects.
 function inclusiveInputTotal(u: {
   input_tokens?: number;
   cache_read_input_tokens?: number;
