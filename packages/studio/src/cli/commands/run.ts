@@ -220,7 +220,7 @@ export async function runGetChat(chatId: string, opts: RunGetOptions): Promise<v
 }
 
 
-export interface RunCallOptions { profile?: string; json?: boolean; task?: string; chat?: string; limit?: string; langsmith?: boolean }
+export interface RunCallOptions { profile?: string; json?: boolean; task?: string; chat?: string; limit?: string }
 const terminalText = (value: unknown) => String(value ?? '').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
 
 export async function runListCalls(opts: RunCallOptions): Promise<void> {
@@ -241,14 +241,12 @@ export async function runGetCall(callId: string, opts: RunCallOptions): Promise<
   try {
     const client = await clientFor(opts.profile);
     const trace = await client.getCallTrace(callId);
-    const langsmithUrl = opts.langsmith ? await client.getCallLangSmithUrl(callId) : undefined;
-    if (opts.json) { console.log(JSON.stringify({ callTrace: trace, ...(langsmithUrl ? { langsmithUrl } : {}) }, null, 2)); return; }
+    if (opts.json) { console.log(JSON.stringify({ callTrace: trace }, null, 2)); return; }
     console.log(terminalText(`Call ${trace.callId} [${trace.status}] provider=${trace.provider} session=${trace._id}`));
     console.log(terminalText(`Task: ${trace.task || '-'}  Chat: ${trace.chat || '-'}  ${trace.startedAt} → ${trace.endedAt || 'end not captured'}`));
     console.log(`Backend snapshot (provider receipt remains unknown):\n${JSON.stringify(trace.snapshot, null, 2)}`);
     console.log(`Gateway setup and events:\n${JSON.stringify(trace.gateway, null, 2)}`);
     console.log(`Transcript${trace.transcriptTruncated ? ' (truncated)' : ''}:\n${JSON.stringify(trace.transcript, null, 2)}`);
-    console.log(`Usage / ending:\n${JSON.stringify({ usage: trace.usage, usageTruncated: trace.usageTruncated === true, endedReason: trace.endedReason, langsmith: trace.langsmith }, null, 2)}`);
-    if (langsmithUrl) console.log(`LangSmith: ${terminalText(langsmithUrl)}`);
+    console.log(`Usage / ending:\n${JSON.stringify({ usage: trace.usage, usageTruncated: trace.usageTruncated === true, endedReason: trace.endedReason }, null, 2)}`);
   } catch (err: any) { console.error(err.message); process.exit(1); }
 }

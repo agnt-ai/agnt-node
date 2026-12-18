@@ -171,11 +171,6 @@ export class AgntApiClient {
     return data.callTrace;
   }
 
-  async getCallLangSmithUrl(callId: string): Promise<string> {
-    const data = await this.request<{ url: string }>(`/voice/call-traces/${encodeURIComponent(callId)}/langsmith-url`, {}, true);
-    return data.url;
-  }
-
   /**
    * GET /tasks/:taskId — task metadata (title, status, owner, account, etc.)
    */

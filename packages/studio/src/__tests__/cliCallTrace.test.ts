@@ -18,12 +18,20 @@ describe('native call diagnostics CLI', () => {
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer ak_test');
     expect(output.join('\n')).toContain('may be truncated');
   });
-  it('retrieves actual setup, speaker/reasoner snapshots, transcript and exported LangSmith URL', async () => {
+  it('retrieves actual setup, speaker/reasoner snapshots and transcript in one request', async () => {
     const trace = { _id: 'session', callId: 'CA1', snapshot: { speaker: { content: 'Hello Shaun' } }, gateway: { setup: { session: { instructions: 'Hello Shaun' } } }, transcript: [{ role: 'assistant', content: 'order' }] };
-    respond({ ok: true, callTrace: trace }); respond({ ok: true, url: 'https://smith.langchain.com/trace' });
-    await runGetCall('CA1', { json: true, langsmith: true });
-    expect(JSON.parse(output[0])).toEqual({ callTrace: trace, langsmithUrl: 'https://smith.langchain.com/trace' });
-    expect(String(fetchMock.mock.calls[1][0])).toContain('/voice/call-traces/CA1/langsmith-url');
+    respond({ ok: true, callTrace: trace });
+    await runGetCall('CA1', { json: true });
+    expect(JSON.parse(output[0])).toEqual({ callTrace: trace });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://api.test/voice/call-traces/CA1');
+  });
+  it('prints usage and ending without a langsmith field, even from an older backend that still sends one', async () => {
+    respond({ ok: true, callTrace: { _id: 's', callId: 'CA2', status: 'ended', usage: { total: 1 }, endedReason: 'hangup', langsmith: { exported: true } } });
+    await runGetCall('CA2', {});
+    const text = output.join('\n');
+    expect(text).toContain('"endedReason": "hangup"');
+    expect(text.toLowerCase()).not.toContain('langsmith');
   });
   it('reports missing historical records instead of inventing captured instructions', async () => {
     respond({ error: 'No retroactive prompt capture' }, 404);

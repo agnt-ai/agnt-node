@@ -109,7 +109,7 @@ agnt eval get <reviewId>
 agnt eval list --max-score 2 --json
 ```
 
-Every review names the task and chat it is about, in full. `agnt eval get` prints the commands that follow it to the run: `agnt run task <taskId>` for the tool-call timeline, `agnt run chat <chatId>` for the conversation, and the LangSmith query for the trace.
+Every review names the task and chat it is about, in full. `agnt eval get` prints the commands that follow it to the run: `agnt run task <taskId>` for the tool-call timeline and `agnt run chat <chatId>` for the conversation.
 
 ### `agnt workflow` — push, pull and list workflow skills
 
@@ -476,7 +476,6 @@ With an account-level developer key and the phone-call tracing backend/gateway d
 agnt run calls --task <taskId> --json
 agnt run calls --chat <chatId>
 agnt run call <Twilio-CallSid-or-session-UUID> --json
-agnt run call <callId> --langsmith
 ```
 
 A trace keeps the backend speaker/reasoner snapshots separately from the gateway's
@@ -485,6 +484,5 @@ An outgoing setup proves the gateway wrote it to its socket; it does not prove t
 provider applied it. A `running` trace can mean the ending was never captured.
 Capture is bounded and flags omissions/truncation. Private-details calls withhold
 content and retain hashes. Records expire after14days; older calls cannot recover
-prompt text retroactively. LangSmith export is optional and failures are reported
-in the retained trace. These commands require the companion backend release; a404
+prompt text retroactively. These commands require the companion backend release; a404
 from an older server is not evidence that a call had no instructions.
