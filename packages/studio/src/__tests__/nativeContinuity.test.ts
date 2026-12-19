@@ -158,6 +158,15 @@ it('uses only supported Gemini mappings and gives explicit native controls prece
   expect(geminiThinkingConfig('gemini-3-pro-preview', 'medium')).toBeUndefined();
   expect(geminiThinkingConfig('gemini-3.1-pro-preview', 'medium')).toEqual({ thinkingLevel: 'medium' });
   expect(geminiThinkingConfig('gemini-3.8-flash', 'minimal')).toBeUndefined();
+  for (const m of ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'models/gemini-4-carbon']) {
+    for (const e of ['low', 'medium', 'high']) expect(geminiThinkingConfig(m, e)).toEqual({ thinkingLevel: e });
+    expect(geminiThinkingConfig(m, 'minimal')).toBeUndefined();
+    expect(geminiThinkingConfig(m, 'none')).toBeUndefined();
+  }
+  for (const e of ['minimal', 'low', 'medium', 'high']) expect(geminiThinkingConfig('gemini-helium', e)).toEqual({ thinkingLevel: e });
+  expect(geminiThinkingConfig('gemini-helium', 'none')).toBeUndefined();
+  expect(geminiThinkingConfig('gemini-4-argon', 'high')).toBeUndefined();
+  expect(geminiThinkingConfig('gemini-4-carbon', 'high', { thinkingLevel: 'low' })).toEqual({ thinkingLevel: 'low' });
   expect(geminiThinkingConfig('unknown', 'high')).toBeUndefined();
   expect(geminiThinkingConfig('gemini-3-flash-preview', 'xhigh')).toBeUndefined();
   expect(geminiThinkingConfig('gemini-2.5-flash', 'high', { thinkingBudget: -1, includeThoughts: true })).toEqual({ thinkingBudget: -1, includeThoughts: true });
