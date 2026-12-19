@@ -15,6 +15,9 @@ export function geminiThinkingConfig(model: string, effort: unknown, existing?: 
     const levels = /^gemini-3-pro(-|$)/.test(id) ? ['low', 'high']
       : /^gemini-3\.1-pro(-|$)/.test(id) ? ['low', 'medium', 'high']
       : /^gemini-3\.(7|8)-flash(-|$)/.test(id) ? ['low', 'medium', 'high']
+      // Gemini 4 and Helium: levels the live API accepted on 2026-12-19 (MINIMAL is refused except on Helium).
+      : /^gemini-4-(carbon|neon|hydrogen)(-|$)/.test(id) ? ['low', 'medium', 'high']
+      : /^gemini-helium(-|$)/.test(id) ? ['minimal', 'low', 'medium', 'high']
       : /^gemini-(3-flash|3\.(5|6)-flash|3\.(1|5)-flash-lite)(-|$)/.test(id) && !/image/.test(id) ? ['minimal', 'low', 'medium', 'high']
       : [];
     if (levels.includes(effort)) mapped = { thinkingLevel: effort };
