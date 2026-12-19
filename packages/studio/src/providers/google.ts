@@ -237,10 +237,17 @@ export default class GoogleExecutor extends BaseExecutor {
           response = { result: msg.content }; // not valid JSON — pass the raw text through
         }
 
-        contents.push({
-          role: 'function',
-          parts: [{ functionResponse: { name: toolName, response } }]
-        });
+        // Tool results go back under role 'user'. The Gemini API rejects role 'function' outright on every current
+        // model ("Role 'function' is not supported. Please use a valid role: user, model."), so a run died on the
+        // turn after its first tool call. The results of one turn's parallel calls share a single user content,
+        // right after the model content that made the calls (Gemini's documented function-calling shape).
+        const part = { functionResponse: { name: toolName, response } };
+        const prev = contents[contents.length - 1];
+        if (prev?.role === 'user' && prev.parts.length > 0 && prev.parts.every((p: any) => p?.functionResponse)) {
+          prev.parts.push(part);
+        } else {
+          contents.push({ role: 'user', parts: [part] });
+        }
         continue;
       }
 

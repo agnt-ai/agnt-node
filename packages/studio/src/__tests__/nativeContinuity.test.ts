@@ -100,8 +100,25 @@ describe('Gemini native continuity', () => {
     const first = await ex.invoke([{ role: 'user', content: 'hi' }]);
     await ex.invoke([first.message, { role: 'tool', tool_call_id: 'weather', content: 'ok' }, { role: 'tool', tool_call_id: 'time', content: 'ok' }]);
     const contents = googleStream.mock.calls[1][0].contents;
-    expect(contents[0].parts).toEqual(parts); expect(contents).toHaveLength(3);
+    expect(contents[0].parts).toEqual(parts); expect(contents).toHaveLength(2);
+    // Gemini rejects role 'function': both results go back in ONE user content, in call order.
+    expect(contents[1]).toEqual({ role: 'user', parts: [
+      { functionResponse: { name: 'weather', response: { result: 'ok' } } },
+      { functionResponse: { name: 'time', response: { result: 'ok' } } },
+    ] });
+    expect(contents.some((c: any) => c.role === 'function')).toBe(false);
     expect(first.usage?.reasoning_output_tokens).toBe(0);
+  });
+  it('a tool result is a user content, and a later user message is not merged into it', async () => {
+    const parts = [{ functionCall: { name: 'weather', args: { city: 'NYC' } }, thoughtSignature: 'signed-tool' }];
+    gemini(parts, 0, true); const ex = new GoogleExecutor(config('google', 'gemini-helium'));
+    const first = await ex.invoke([{ role: 'user', content: 'weather?' }]);
+    await ex.invoke([{ role: 'user', content: 'weather?' }, first.message, { role: 'tool', tool_call_id: 'weather', content: '{"temp":20}' }, { role: 'user', content: 'and tomorrow?' }]);
+    const contents = googleStream.mock.calls[1][0].contents;
+    expect(contents.map((c: any) => c.role)).toEqual(['user', 'model', 'user', 'user']);
+    expect(contents[1].parts).toEqual(parts);
+    expect(contents[2]).toEqual({ role: 'user', parts: [{ functionResponse: { name: 'weather', response: { temp: 20 } } }] });
+    expect(contents[3]).toEqual({ role: 'user', parts: [{ text: 'and tomorrow?' }] });
   });
   it('rejects incompatible envelopes and foreign/malformed legacy rawParts', async () => {
     gemini([{ text: 'done' }], undefined, true); const ex = new GoogleExecutor(config('google', 'gemini-3-flash-preview'));
