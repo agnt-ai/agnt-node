@@ -250,6 +250,9 @@ describe('streamWithRetry', () => {
   });
 });
 
+/** A guard that never fires. */
+const quietGuard = { bump: () => {}, reason: () => null };
+
 describe('consumeOpenAIStream', () => {
   async function* gen(chunks: any[]) {
     for (const c of chunks) yield c;
@@ -264,7 +267,7 @@ describe('consumeOpenAIStream', () => {
         { choices: [{ index: 0, delta: { content: 'world' } }] },
         { choices: [], usage: { prompt_tokens: 12, completion_tokens: 3 } },
       ]),
-      () => { bumps++; }
+      { bump: () => { bumps++; }, reason: () => null }
     );
     expect(result.choices[0].message.content).toBe('Hello, world');
     expect(result.choices[0].message.tool_calls).toBeUndefined();
@@ -280,7 +283,7 @@ describe('consumeOpenAIStream', () => {
         { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: 'gets"}' } }] } }] },
         { choices: [], usage: { prompt_tokens: 5, completion_tokens: 7 } },
       ]),
-      () => {}
+      quietGuard
     );
     const tc = result.choices[0].message.tool_calls!;
     expect(tc).toHaveLength(1);
@@ -295,7 +298,7 @@ describe('consumeOpenAIStream', () => {
         { choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [{ index: 0, id: 'c1', function: { name: 'ping' } }] } }] },
         { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } },
       ]),
-      () => {}
+      quietGuard
     );
     const tc = result.choices[0].message.tool_calls!;
     expect(tc[0].function.arguments).toBe('{}');
@@ -309,7 +312,7 @@ describe('consumeOpenAIStream', () => {
         { choices: [{ index: 0, delta: { reasoning_content: 'by step' } }] },
         { choices: [], usage: { prompt_tokens: 4, completion_tokens: 9 } },
       ]),
-      () => {}
+      quietGuard
     );
     // content empty (no content deltas), reasoning accumulated separately
     expect(withReasoning.choices[0].message.content).toBe('');
@@ -318,7 +321,7 @@ describe('consumeOpenAIStream', () => {
     // A stream that never sends reasoning_content leaves the field undefined.
     const withoutReasoning = await consumeOpenAIStream(
       gen([{ choices: [{ index: 0, delta: { role: 'assistant', content: 'hi' } }] }]),
-      () => {}
+      quietGuard
     );
     expect(withoutReasoning.choices[0].message.reasoning_content).toBeUndefined();
   });
@@ -329,7 +332,7 @@ describe('consumeOpenAIStream', () => {
         { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'a', function: { name: 'one', arguments: '{}' } }] } }] },
         { choices: [{ index: 0, delta: { tool_calls: [{ index: 1, id: 'b', function: { name: 'two', arguments: '{"x":1}' } }] } }] },
       ]),
-      () => {}
+      quietGuard
     );
     const tc = result.choices[0].message.tool_calls!;
     expect(tc.map((t) => t.id)).toEqual(['a', 'b']);
