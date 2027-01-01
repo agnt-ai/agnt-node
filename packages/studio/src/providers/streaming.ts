@@ -206,10 +206,10 @@ export async function streamWithRetry<T>(
       // aborted stream looks like: Anthropic throws APIUserAbortError and
       // Google throws GoogleGenerativeAIAbortError (both match isAbortError),
       // but the OpenAI SDK SWALLOWS the abort — it catches AbortError and
-      // returns from the iterator (openai/src/streaming.ts), so the Responses
-      // consumer downstream sees a truncated stream and throws a plain
-      // "stream ended without a terminal response event" Error that
-      // isAbortError does not match.
+      // returns from the iterator (openai/src/streaming.ts), so the two
+      // OpenAI consumers below see a truncated stream and throw a plain Error
+      // ("stream ended without a terminal response event" / "... before a
+      // finish_reason") that isAbortError does not match.
       //
       // That made the old `reason && isAbortError(err)` conjunct silently drop
       // the mapping on the entire OpenAI path — the platform's primary models.
@@ -291,10 +291,16 @@ export interface OpenAICompletionLike {
  * JSON `arguments` string across many. We reassemble per index and join in
  * index order. Usage arrives on the final chunk (requires
  * `stream_options.include_usage: true`).
+ *
+ * Throws when `guard` aborted the stream before its finish_reason: the OpenAI SDK
+ * ends the iterator quietly on an abort, so half an answer would otherwise look
+ * finished. `streamWithRetry` turns the throw into the typed StreamAbortError. A
+ * guard that fires after the finish_reason (only usage or [DONE] was pending)
+ * leaves a complete answer, which is returned.
  */
 export async function consumeOpenAIStream(
   stream: AsyncIterable<any>,
-  bump: () => void
+  guard: Pick<StreamGuard, 'bump' | 'reason'>
 ): Promise<OpenAICompletionLike> {
   let role = 'assistant';
   let content = '';
@@ -311,7 +317,7 @@ export async function consumeOpenAIStream(
   const byIndex = new Map<number, { id: string; name: string; args: string }>();
 
   for await (const chunk of stream) {
-    bump();
+    guard.bump();
     const choice = chunk?.choices?.[0];
     if (choice) {
       const delta = choice.delta || {};
@@ -339,6 +345,12 @@ export async function consumeOpenAIStream(
     }
     // Usage rides its own final chunk (choices may be empty there).
     if (chunk?.usage) usage = chunk.usage;
+  }
+
+  // A missing finish_reason alone is not an error: not every OpenAI-compatible
+  // host promises one (Fireworks' schema leaves it optional).
+  if (!finishReason && guard.reason()) {
+    throw new Error('[chat] stream ended before a finish_reason');
   }
 
   const tool_calls = byIndex.size

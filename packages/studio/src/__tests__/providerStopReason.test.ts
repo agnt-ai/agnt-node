@@ -40,13 +40,13 @@ describe('consumeOpenAIStream', () => {
       { choices: [{ index: 0, delta: { role: 'assistant', refusal: 'I cannot ' } }] },
       { choices: [{ index: 0, delta: { refusal: 'help with that.' }, finish_reason: 'stop' }] },
       { choices: [], usage: { prompt_tokens: 9, completion_tokens: 4 } },
-    ]), () => {});
+    ]), { bump: () => {}, reason: () => null });
     expect(out.choices[0].message.refusal).toBe('I cannot help with that.');
     expect(out.choices[0].finish_reason).toBe('stop');
   });
 
   it('adds nothing when the stream carries neither', async () => {
-    const out = await consumeOpenAIStream(gen([{ choices: [{ index: 0, delta: { content: 'hi' } }] }]), () => {});
+    const out = await consumeOpenAIStream(gen([{ choices: [{ index: 0, delta: { content: 'hi' } }] }]), { bump: () => {}, reason: () => null });
     expect(out.choices[0]).not.toHaveProperty('finish_reason');
     expect(out.choices[0].message).not.toHaveProperty('refusal');
   });

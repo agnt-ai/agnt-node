@@ -192,7 +192,7 @@ export default class OpenAIExecutor extends BaseExecutor {
           { ...params, stream: true, stream_options: { include_usage: true } },
           { signal: guard.signal }
         );
-        return await consumeOpenAIStream(stream as any, () => guard.bump());
+        return await consumeOpenAIStream(stream as any, guard);
       },
       {
         externalSignal: options.signal,
