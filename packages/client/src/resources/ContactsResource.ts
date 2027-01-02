@@ -35,8 +35,10 @@ export class ContactsResource {
     return r.bulkImport ?? r;
   }
 
+  /** Merges `contactId` into `mergeIntoId`, which is the contact kept and returned. */
   async merge(contactId: string, mergeIntoId: string): Promise<Contact> {
-    const r = await this.http.post<any>(`/contacts/${contactId}/merge`, { mergeIntoId });
+    // The API keeps the contact in the path and folds `mergeContactId` into it.
+    const r = await this.http.post<any>(`/contacts/${mergeIntoId}/merge`, { mergeContactId: contactId });
     return r.contact;
   }
 }
