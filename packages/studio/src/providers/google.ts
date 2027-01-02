@@ -14,25 +14,28 @@ import { fileToGeminiPart } from './fileAttachment.js';
 import { streamWithRetry, STREAM_ABSOLUTE_BACKSTOP_MS } from './streaming.js';
 
 /**
- * A value of any type, as Gemini's Schema says it: each branch has a type, and a schema with `anyOf` has none of its
- * own (Google's SDK refuses the two together).
+ * A value of any type, null included, as Gemini's Schema says it. Each branch has a type, and a schema with `anyOf` has
+ * none of its own; null is `nullable`, the form Google's `@google/genai` turns a null branch into. A Schema cannot
+ * refer to itself, so arrays nest `arrays` deep.
  */
-const ANY_VALUE = {
+const anyValue = (arrays: number): any => ({
   anyOf: [
     { type: 'string' },
     { type: 'number' },
     { type: 'boolean' },
     { type: 'object' },
-    { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'object' }] } },
+    ...(arrays > 0 ? [{ type: 'array', items: anyValue(arrays - 1) }] : []),
   ],
-};
+  nullable: true,
+});
+const ANY_VALUE = anyValue(2);
 
 /**
- * Gemini wants a type on every property and array item: a cleaned schema that names none (`{}`, or only fields the
- * cleaner leaves out) takes any value, as JSON Schema reads it.
+ * Gemini wants a type on every schema: a cleaned one that says nothing of its value (`{}`, or only fields the cleaner
+ * leaves out) takes any value, as JSON Schema reads it, and keeps its description.
  */
 const withValue = (schema: any): any =>
-  ['type', 'enum', 'properties', 'items', 'anyOf', 'oneOf', 'allOf'].some((key) => key in schema) ? schema : { ...schema, ...ANY_VALUE };
+  ['type', 'enum', 'properties', 'required', 'items', 'anyOf', 'oneOf', 'allOf'].some((key) => key in schema) ? schema : { ...ANY_VALUE, ...schema };
 
 export default class GoogleExecutor extends BaseExecutor {
   private client: GoogleGenerativeAI;
@@ -467,9 +470,11 @@ export default class GoogleExecutor extends BaseExecutor {
             }
           }
         } else if (key === 'items' && parameters[key] && typeof parameters[key] === 'object') {
-          cleaned[key] = withValue(this.#cleanParametersForGemini(parameters[key]));
+          // Gemini takes one schema for all items: a list of them, one per position, is any of them.
+          const items = Array.isArray(parameters[key]) ? { anyOf: parameters[key] } : parameters[key];
+          cleaned[key] = withValue(this.#cleanParametersForGemini(items));
         } else if ((key === 'anyOf' || key === 'allOf' || key === 'oneOf') && Array.isArray(parameters[key])) {
-          cleaned[key] = parameters[key].map((item: any) => this.#cleanParametersForGemini(item));
+          cleaned[key] = parameters[key].map((item: any) => withValue(this.#cleanParametersForGemini(item)));
         } else {
           cleaned[key] = parameters[key];
         }

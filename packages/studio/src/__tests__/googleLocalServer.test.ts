@@ -31,8 +31,13 @@ beforeAll(async () => {
   });
   await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done); });
   const { port } = server.address() as AddressInfo;
-  // The SDK's address is fixed in the adapter: only the host is changed here.
-  globalThis.fetch = ((url: any, init: any) => realFetch(String(url).replace('https://generativelanguage.googleapis.com', `http://127.0.0.1:${port}`), init)) as typeof fetch;
+  // The SDK's address is fixed in the adapter: its requests go to the local server, and any other host is refused.
+  globalThis.fetch = (async (url: any, init: any) => {
+    const { origin, pathname, search } = new URL(String(url));
+    if (origin !== 'https://generativelanguage.googleapis.com') throw new Error(`unexpected host ${origin}`);
+    return realFetch(`http://127.0.0.1:${port}${pathname}${search}`, init);
+  }) as typeof fetch;
+  await expect(fetch('https://example.com/')).rejects.toThrow('unexpected host');
   process.on('unhandledRejection', note);
 });
 afterAll(async () => {
@@ -83,39 +88,69 @@ describe('a Gemini stream that does not finish', () => {
   });
 });
 
+describe('a Gemini stream that finishes', () => {
+  it('gives the text and the usage', async () => {
+    expect(await ask()).toMatchObject({ message: { content: 'whole' }, usage: { input_tokens: 1, output_tokens: 1 } });
+  });
+
+  it('an error only in the combined response is the error', async () => {
+    replies = [(res) => { res.end('data: {"candidates":[null]}\r\n\r\n'); }];
+    await expect(ask()).rejects.toThrow('citationMetadata');
+  });
+});
+
 describe('the tools Gemini is sent', () => {
+  const scalars = [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }, { type: 'object' }];
+  const any = {
+    anyOf: [...scalars, {
+      type: 'array',
+      items: { anyOf: [...scalars, { type: 'array', items: { anyOf: scalars, nullable: true } }], nullable: true },
+    }],
+    nullable: true,
+  };
+  const sent = async (properties: any, required: string[] = []) => {
+    await ask({ tools: [{ type: 'function', function: { name: 'lookup', description: 'd', parameters: { type: 'object', properties, required } } }] });
+    return requests[0].tools[0].functionDeclarations[0].parameters;
+  };
+
   it('keep every property and item, one that names no type as any value', async () => {
-    const parameters = {
-      type: 'object',
-      properties: {
-        url: { type: 'string', format: 'uri' },
-        body: {},
-        described: { description: 'JSON body' },
-        when: { format: 'date-time' },
-        people: { type: 'array', items: {} },
-        choice: { enum: ['a', 'b'] },
-        either: { oneOf: [{ type: 'string' }, { type: 'number' }] },
-        inner: { type: 'object', properties: { value: {} }, required: ['value'] },
-      },
-      required: ['url', 'body', 'missing'],
-    };
-    await ask({ tools: [{ type: 'function', function: { name: 'http_request', description: 'd', parameters } }] });
-    const sent = requests[0].tools[0].functionDeclarations[0].parameters;
-    const { anyOf } = sent.properties.body;
-    expect(anyOf.map((branch: any) => branch.type)).toEqual(['string', 'number', 'boolean', 'object', 'array']);
-    expect(sent).toEqual({
+    expect(await sent({
+      url: { type: 'string', format: 'uri' },
+      body: {},
+      described: { description: 'JSON body' },
+      when: { format: 'date-time' },
+      people: { type: 'array', items: {} },
+      cells: { type: 'array', items: { description: 'text, number, true/false or null' } },
+      choice: { enum: ['a', 'b'] },
+      inner: { type: 'object', properties: { value: {} }, required: ['value'] },
+    }, ['url', 'body', 'missing'])).toEqual({
       type: 'object',
       properties: {
         url: { type: 'string' },
-        body: { anyOf },
-        described: { description: 'JSON body', anyOf },
-        when: { anyOf },
-        people: { type: 'array', items: { anyOf } },
+        body: any,
+        described: { description: 'JSON body', ...any },
+        when: any,
+        people: { type: 'array', items: any },
+        cells: { type: 'array', items: { description: 'text, number, true/false or null', ...any } },
         choice: { enum: ['a', 'b'] },
-        either: { oneOf: [{ type: 'string' }, { type: 'number' }] },
-        inner: { type: 'object', properties: { value: { anyOf } }, required: ['value'] },
+        inner: { type: 'object', properties: { value: any }, required: ['value'] },
       },
       required: ['url', 'body'],
+    });
+  });
+
+  it('say a value for every member of a union and every position of a list', async () => {
+    const text = { type: 'string' };
+    expect((await sent({
+      reference: { anyOf: [{ $ref: '#/$defs/Person' }, text] },
+      empty: { oneOf: [{}, text] },
+      either: { oneOf: [{ required: ['a'] }, { required: ['b'] }] },
+      pair: { type: 'array', items: [text, {}] },
+    })).properties).toEqual({
+      reference: { anyOf: [any, text] },
+      empty: { oneOf: [any, text] },
+      either: { oneOf: [{ required: ['a'] }, { required: ['b'] }] },
+      pair: { type: 'array', items: { anyOf: [text, any] } },
     });
   });
 });
