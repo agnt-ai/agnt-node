@@ -58,6 +58,9 @@ describe('classifyError — kind per provider shape', () => {
     ['google RESOURCE_EXHAUSTED string status', { status: 'RESOURCE_EXHAUSTED' }, 'quota', undefined],
     ['bedrock ThrottlingException', named('ThrottlingException', { $metadata: { httpStatusCode: 400 } }), 'quota', 400],
     ['status nested on cause', { cause: { status: 429 } }, 'quota', 429],
+    // The AWS client copies the error body's own members onto the error: the response's status is the one that counts.
+    ['bedrock 400 whose body carries a status', named('ValidationException', { status: 503, $metadata: { httpStatusCode: 400 } }), 'bad_request', 400],
+    ['bedrock 503 whose body carries a status', named('ServiceException', { status: 400, $metadata: { httpStatusCode: 503 } }), 'provider_error', 503],
     // timeout
     ['StreamAbortError idle', new StreamAbortError('idle', 'x'), 'timeout', undefined],
     ['StreamAbortError backstop', new StreamAbortError('backstop', 'x'), 'timeout', undefined],

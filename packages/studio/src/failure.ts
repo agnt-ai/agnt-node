@@ -126,14 +126,16 @@ function findStreamAbort(e: any): StreamAbortError | undefined {
   return undefined;
 }
 
-/** Numeric HTTP status from the error itself or a provider wrapper (`response`,
- *  `$metadata`, `cause`). Google's `status` may be a string enum — handled as a code. */
+/** Numeric HTTP status from the error itself or a provider wrapper (`$metadata`, `response`, `cause`).
+ *  The AWS client copies an error body's own members onto the error, so its record of the response
+ *  (`$metadata`) is read before a `status` that may have come from the body. Google's `status` may be a
+ *  string enum — handled as a code. */
 export function extractStatus(err: any): number | undefined {
   const seen = new Set<any>();
   let cur = err;
   for (let depth = 0; cur && typeof cur === 'object' && depth < 4 && !seen.has(cur); depth++) {
     seen.add(cur);
-    for (const v of [cur.status, cur.statusCode, cur.response?.status, cur.$metadata?.httpStatusCode]) {
+    for (const v of [cur.$metadata?.httpStatusCode, cur.status, cur.statusCode, cur.response?.status]) {
       if (typeof v === 'number' && v >= 100 && v <= 599) return v;
     }
     cur = cur.cause;

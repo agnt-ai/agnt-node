@@ -256,10 +256,8 @@ describe('OpenAICompatibleExecutor — streaming', () => {
     expect(res.message.tool_calls).toEqual([{ id: 'c2', name: 'search', args: {} }]);
   });
 
-  it('does not crash when the host omits usage on the final chunk (yields 0s, not a throw)', async () => {
-    // Some OpenAI-compatible hosts ignore stream_options.include_usage. Must not
-    // dereference response.usage!.  LIVE-VERIFY Together actually honors it —
-    // otherwise cost silently → 0 and the credit engine under-bills.
+  it('returns the answer, with no usage, when the host omits usage on the final chunk', async () => {
+    // Some OpenAI-compatible hosts ignore stream_options.include_usage: unknown, not zero (usageUnknown.test.ts).
     async function* noUsageStream() {
       yield { choices: [{ index: 0, delta: { role: 'assistant', content: 'done' } }] };
     }
@@ -268,9 +266,7 @@ describe('OpenAICompatibleExecutor — streaming', () => {
     const res = await ex.invoke([{ role: 'user', content: 'hi' }]);
 
     expect(res.message.content).toBe('done');
-    expect(res.usage!.input_tokens).toBe(0);
-    expect(res.usage!.output_tokens).toBe(0);
-    expect(res.usage!.cache_read_input_tokens).toBe(0);
+    expect(res.usage).toBeUndefined();
   });
 });
 

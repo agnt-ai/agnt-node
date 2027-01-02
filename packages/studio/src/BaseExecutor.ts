@@ -724,6 +724,12 @@ export default class BaseExecutor {
            (usage.cache_read_input_tokens || 0);
   }
 
+  /** A completed turn the provider gave no token counts for: nothing is added for it, the run says so, and it is logged. */
+  private countUnmeasuredTurn(usage: Usage): void {
+    usage.unmeasuredTurns = (usage.unmeasuredTurns ?? 0) + 1;
+    this.log(`[BaseExecutor] ${this.provider}/${this.model} reported no token usage for this turn; its tokens and cost are unknown and not counted`);
+  }
+
   // Resolve which rate set applies to a request whose total INPUT tokens
   // (cache-inclusive — uncached input + cache read + cache creation, the same
   // number a provider's own token-range threshold is measured against) is
@@ -888,9 +894,10 @@ export default class BaseExecutor {
         totalCostUSD:         0,
       };
       usage.totalCostUSD = this.calculateCost(result.usage ?? 0, usage.outputTokens);
+      if (!result.usage) this.countUnmeasuredTurn(usage);
 
       this.messages.push(result.message);
-      await this.sendTurnTrace(result.usage || { input_tokens: 0, output_tokens: 0 }, turnDuration, usage.totalCostUSD, result.reasoningConfig, result.inputTransformations, result.prefixBindingRecovery);
+      await this.sendTurnTrace(result.usage, turnDuration, usage.totalCostUSD, result.reasoningConfig, result.inputTransformations, result.prefixBindingRecovery);
 
       // No tools → return message content directly
       if (!enableToolCalls || this.allToolDefs.length === 0) {
@@ -1049,11 +1056,12 @@ export default class BaseExecutor {
       // alone, then add it.
       const turnCost = this.calculateCost(result.usage ?? 0, result.usage?.output_tokens || 0);
       usage.totalCostUSD += turnCost;
+      if (!result.usage) this.countUnmeasuredTurn(usage);
 
       message = result.message;
       this.messages.push(message);
 
-      await this.sendTurnTrace(result.usage || { input_tokens: 0, output_tokens: 0 }, turnDuration, turnCost, result.reasoningConfig, result.inputTransformations, result.prefixBindingRecovery);
+      await this.sendTurnTrace(result.usage, turnDuration, turnCost, result.reasoningConfig, result.inputTransformations, result.prefixBindingRecovery);
     }
 
     if (this.cancelled) return { ok: false, status: 'cancelled' };
@@ -1545,6 +1553,7 @@ export default class BaseExecutor {
       ...(turnUsage?.reasoning_output_tokens !== undefined
         ? { reasoningTokens: turnUsage.reasoning_output_tokens }
         : {}),
+      ...(turnUsage ? {} : { usageUnknown: true as const }),
       cost,
       duration: turnDuration,
       model: { provider: this.provider, name: this.model, metadata: this.primaryModelConfig.metadata || {} },

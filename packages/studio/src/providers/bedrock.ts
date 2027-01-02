@@ -13,6 +13,7 @@ import { bedrockTakesCachePoints, breakpointsSwitchedOff } from './promptCacheCa
 import { breakpointsRejected, markBreakpointsRejected } from './openaiPromptCache.js';
 import type { BaseExecutorConfig, Message, InvokeOptions, InvokeResult } from '../types.js';
 import { fileToBedrockDocument } from './fileAttachment.js';
+import { usageReported } from './usageReported.js';
 
 /** Largest delay a Node timer honours (2^31-1 ms); anything above fires after 1 ms. */
 const MAX_TIMER_MS = 2_147_483_647;
@@ -202,12 +203,14 @@ export default class BedrockExecutor extends BaseExecutor {
       // Converse reports cache reads and writes beside inputTokens, which then counts only the uncached rest, so
       // the buckets are already disjoint. Bedrock also caches implicitly with no checkpoints, so reads are read on
       // every model (dropping them under-billed every cached token).
-      usage: {
-        input_tokens: response.usage?.inputTokens ?? 0,
-        output_tokens: response.usage?.outputTokens ?? 0,
-        cache_read_input_tokens: Math.max(0, Number(response.usage?.cacheReadInputTokens) || 0),
-        cache_creation_input_tokens: Math.max(0, Number(response.usage?.cacheWriteInputTokens) || 0)
-      },
+      ...(usageReported(response.usage?.inputTokens, response.usage?.outputTokens) ? {
+        usage: {
+          input_tokens: response.usage?.inputTokens ?? 0,
+          output_tokens: response.usage?.outputTokens ?? 0,
+          cache_read_input_tokens: Math.max(0, Number(response.usage?.cacheReadInputTokens) || 0),
+          cache_creation_input_tokens: Math.max(0, Number(response.usage?.cacheWriteInputTokens) || 0)
+        },
+      } : {}),
       ...(response.stopReason ? { stopReason: response.stopReason } : {})
     };
   }
