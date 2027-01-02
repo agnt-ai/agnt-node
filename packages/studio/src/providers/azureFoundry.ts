@@ -49,6 +49,7 @@ import {
   STREAM_ABSOLUTE_BACKSTOP_MS,
 } from './streaming.js';
 import { chatStopFields, responsesStopFields } from './stopReason.js';
+import { usageReported } from './usageReported.js';
 
 /** Default API version used when credentials.azureFoundry.apiVersion is omitted
  *  AND the endpoint is NOT a v1-style endpoint (Model Inference API only). */
@@ -247,10 +248,12 @@ export default class AzureFoundryExecutor extends BaseExecutor {
         content,
         tool_calls: toolCalls,
       },
-      usage: {
-        ...cacheBuckets,
-        output_tokens: completionTokens,
-      },
+      ...(usageReported(response.usage?.prompt_tokens, response.usage?.completion_tokens) ? {
+        usage: {
+          ...cacheBuckets,
+          output_tokens: completionTokens,
+        },
+      } : {}),
       ...chatStopFields(choice),
     };
   }
@@ -650,11 +653,13 @@ export default class AzureFoundryExecutor extends BaseExecutor {
         nativeState: { provider: this.provider, model: this.model, format: 'openai-responses', items: response?.output ?? [] },
         ...(responsesSummaries(response?.output ?? []).length ? { reasoningSummary: responsesSummaries(response.output) } : {}),
       },
-      usage: {
-        ...cacheBuckets,
-        output_tokens: outputTokens,
-        ...(typeof reasoningTokens === 'number' ? { reasoning_output_tokens: reasoningTokens } : {}),
-      },
+      ...(usageReported(usage.input_tokens, usage.output_tokens) ? {
+        usage: {
+          ...cacheBuckets,
+          output_tokens: outputTokens,
+          ...(typeof reasoningTokens === 'number' ? { reasoning_output_tokens: reasoningTokens } : {}),
+        },
+      } : {}),
       ...responsesStopFields(response),
     };
   }

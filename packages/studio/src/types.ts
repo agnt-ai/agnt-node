@@ -130,6 +130,9 @@ export interface Usage {
   reasoningTokens?: number;
   /** Sum of each call's own price (tiers resolve per request, never on the run's total). */
   totalCostUSD: number;
+  /** Completed turns whose provider reported no token counts. They add nothing to the counts and the cost above, which are
+   *  then a minimum. Absent when every turn was measured. */
+  unmeasuredTurns?: number;
 }
 
 export interface InvokeResult {
@@ -138,6 +141,7 @@ export interface InvokeResult {
   /** Provider reports of dropped or mismatched thinking, never opaque content. */
   inputTransformations?: InputTransformation[];
   prefixBindingRecovery?: PrefixBindingRecovery;
+  /** What the provider counted. Absent when it reported no counts: unknown, not zero. */
   usage?: {
     input_tokens: number;
     output_tokens: number;

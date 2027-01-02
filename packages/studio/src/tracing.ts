@@ -24,6 +24,8 @@ export interface TracePayload {
   nativeStatePresence?: { present: boolean; provider?: string; model?: string; format?: string; observedReasoningParts?: number };
   inputTransformations?: InputTransformation[];
   prefixBindingRecovery?: PrefixBindingRecovery;
+  /** The provider reported no token counts for this turn: the zeros above and the cost say nothing. */
+  usageUnknown?: true;
   cost: number;
   duration: number;
   model: {

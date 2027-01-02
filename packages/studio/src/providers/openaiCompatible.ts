@@ -35,6 +35,7 @@ import { promptCacheCapability, withoutCacheControlMetadata } from './promptCach
 import type { BaseExecutorConfig, Message, InvokeOptions, InvokeResult } from '../types.js';
 import { streamWithRetry, consumeOpenAIStream, STREAM_ABSOLUTE_BACKSTOP_MS } from './streaming.js';
 import { chatStopFields } from './stopReason.js';
+import { usageReported } from './usageReported.js';
 
 /** Known OpenAI-compatible provider base URLs. A provider not listed here is
  *  still usable by supplying baseURL via credentials or model metadata. */
@@ -236,9 +237,8 @@ export default class OpenAICompatibleExecutor extends BaseExecutor {
         .map(v => Number(v) || 0)
         .find(v => v > 0) ?? 0;
     // Streamed usage rides the final include_usage chunk. Real OpenAI/Together
-    // send it, but guard so a host that omits it yields 0s instead of a crash
-    // on response.usage!.  If a host silently drops usage, cost → 0 and the
-    // credit engine under-bills — LIVE-VERIFY Together honors include_usage.
+    // send it; for a host that does not, the result has no `usage`
+    // (usageReported) and the run counts it as an unmeasured turn.
     const promptTokens = response.usage?.prompt_tokens ?? 0;
     const completionTokens = response.usage?.completion_tokens ?? 0;
 
@@ -251,12 +251,14 @@ export default class OpenAICompatibleExecutor extends BaseExecutor {
         content,
         tool_calls: toolCalls,
       },
-      usage: {
-        input_tokens: Math.max(0, promptTokens - cachedTokens),
-        output_tokens: completionTokens,
-        cache_read_input_tokens: cachedTokens,
-        cache_creation_input_tokens: 0,
-      },
+      ...(usageReported(response.usage?.prompt_tokens, response.usage?.completion_tokens) ? {
+        usage: {
+          input_tokens: Math.max(0, promptTokens - cachedTokens),
+          output_tokens: completionTokens,
+          cache_read_input_tokens: cachedTokens,
+          cache_creation_input_tokens: 0,
+        },
+      } : {}),
       ...chatStopFields(choice),
     };
   }

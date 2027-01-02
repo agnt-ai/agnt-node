@@ -12,6 +12,7 @@ import { geminiThinkingConfig } from './geminiThinking.js';
 import type { BaseExecutorConfig, Message, InvokeOptions, InvokeResult, InputTransformation } from '../types.js';
 import { fileToGeminiPart } from './fileAttachment.js';
 import { streamWithRetry, STREAM_ABSOLUTE_BACKSTOP_MS } from './streaming.js';
+import { usageReported } from './usageReported.js';
 
 export default class GoogleExecutor extends BaseExecutor {
   private client: GoogleGenerativeAI;
@@ -161,7 +162,7 @@ export default class GoogleExecutor extends BaseExecutor {
     // not also live inside input_tokens or they get charged twice.
     const cachedTokens = metadata?.cachedContentTokenCount ?? 0;
     const promptTokens = response.usageMetadata?.promptTokenCount || 0;
-    const usage = {
+    const usage = !usageReported(metadata?.promptTokenCount, metadata?.candidatesTokenCount, thoughtsTokens) ? undefined : {
       input_tokens: Math.max(0, promptTokens - cachedTokens),
       output_tokens: (response.usageMetadata?.candidatesTokenCount || 0) + (thoughtsTokens ?? 0),
       cache_read_input_tokens: cachedTokens,
@@ -184,7 +185,7 @@ export default class GoogleExecutor extends BaseExecutor {
         nativeState: { provider: this.provider, model: this.model, format: 'gemini-parts', items: rawParts },
         ...(reasoningSummary.length ? { reasoningSummary } : {})
       },
-      usage
+      ...(usage ? { usage } : {})
     };
   }
 

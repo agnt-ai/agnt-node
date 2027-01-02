@@ -26,6 +26,7 @@ import {
   STREAM_ABSOLUTE_BACKSTOP_MS,
 } from './streaming.js';
 import { chatStopFields, responsesStopFields } from './stopReason.js';
+import { usageReported } from './usageReported.js';
 
 /**
  * OpenAI's "reasoning family" models (o-series: o1, o3, o4, ...; gpt-5.x)
@@ -219,8 +220,8 @@ export default class OpenAIExecutor extends BaseExecutor {
     // buckets — so cache reads must not also live inside input_tokens or they
     // get charged twice.
     // Streaming usage rides the final chunk (stream_options.include_usage). Real
-    // OpenAI always sends it; guard so an OpenAI-compatible endpoint that omits
-    // it degrades to zeros rather than crashing the run.
+    // OpenAI always sends it; an OpenAI-compatible endpoint may not, and the
+    // result then has no `usage` (usageReported).
     const promptTokens = response.usage?.prompt_tokens ?? 0;
     const completionTokens = response.usage?.completion_tokens ?? 0;
     const cacheBuckets = openaiCacheBuckets(promptTokens, usageTyped?.prompt_tokens_details);
@@ -230,10 +231,12 @@ export default class OpenAIExecutor extends BaseExecutor {
         content: message.content || '',
         tool_calls: this.#extractToolCalls(message.tool_calls)
       },
-      usage: {
-        ...cacheBuckets,
-        output_tokens: completionTokens,
-      },
+      ...(usageReported(response.usage?.prompt_tokens, response.usage?.completion_tokens) ? {
+        usage: {
+          ...cacheBuckets,
+          output_tokens: completionTokens,
+        },
+      } : {}),
       ...chatStopFields(choice),
     };
   }
@@ -535,11 +538,13 @@ export default class OpenAIExecutor extends BaseExecutor {
         nativeState: { provider: this.provider, model: this.model, format: 'openai-responses', items: response?.output ?? [] },
         ...(responsesSummaries(response?.output ?? []).length ? { reasoningSummary: responsesSummaries(response.output) } : {}),
       },
-      usage: {
-        ...cacheBuckets,
-        output_tokens: outputTokens,
-        ...(typeof reasoningTokens === 'number' ? { reasoning_output_tokens: reasoningTokens } : {}),
-      },
+      ...(usageReported(usage.input_tokens, usage.output_tokens) ? {
+        usage: {
+          ...cacheBuckets,
+          output_tokens: outputTokens,
+          ...(typeof reasoningTokens === 'number' ? { reasoning_output_tokens: reasoningTokens } : {}),
+        },
+      } : {}),
       ...responsesStopFields(response),
     };
   }
