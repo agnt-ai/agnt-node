@@ -76,11 +76,11 @@ describe('ContactsResource', () => {
   });
 
   describe('merge()', () => {
-    it('calls POST /contacts/:id/merge and returns r.contact', async () => {
+    it('merges the first contact into the second, which is kept and returned', async () => {
       const contact = { id: 'c2' };
       vi.mocked(http.post).mockResolvedValue({ contact });
       const result = await contacts.merge('c1', 'c2');
-      expect(http.post).toHaveBeenCalledWith('/contacts/c1/merge', { mergeIntoId: 'c2' });
+      expect(http.post).toHaveBeenCalledWith('/contacts/c2/merge', { mergeContactId: 'c1' });
       expect(result).toEqual(contact);
     });
   });
