@@ -13,6 +13,30 @@ import type { BaseExecutorConfig, Message, InvokeOptions, InvokeResult, InputTra
 import { fileToGeminiPart } from './fileAttachment.js';
 import { streamWithRetry, STREAM_ABSOLUTE_BACKSTOP_MS } from './streaming.js';
 
+/**
+ * A value of any type, null included, as Gemini's Schema says it. Each branch has a type, and a schema with `anyOf` has
+ * none of its own; null is `nullable`, the form Google's `@google/genai` turns a null branch into. A Schema cannot
+ * refer to itself, so arrays nest `arrays` deep.
+ */
+const anyValue = (arrays: number): any => ({
+  anyOf: [
+    { type: 'string' },
+    { type: 'number' },
+    { type: 'boolean' },
+    { type: 'object' },
+    ...(arrays > 0 ? [{ type: 'array', items: anyValue(arrays - 1) }] : []),
+  ],
+  nullable: true,
+});
+const ANY_VALUE = anyValue(2);
+
+/**
+ * Gemini wants a type on every schema: a cleaned one that says nothing of its value (`{}`, or only fields the cleaner
+ * leaves out) takes any value, as JSON Schema reads it, and keeps its description.
+ */
+const withValue = (schema: any): any =>
+  ['type', 'enum', 'properties', 'required', 'items', 'anyOf', 'oneOf', 'allOf'].some((key) => key in schema) ? schema : { ...ANY_VALUE, ...schema };
+
 export default class GoogleExecutor extends BaseExecutor {
   private client: GoogleGenerativeAI;
 
@@ -116,6 +140,9 @@ export default class GoogleExecutor extends BaseExecutor {
           { contents },
           { signal: guard.signal, timeout: STREAM_ABSOLUTE_BACKSTOP_MS }
         );
+        // The SDK reads the stream twice: a stall, a stop or a break also rejects `response`, which the loop below
+        // leaves before awaiting. The error itself still reaches the retry, from the loop or from the await.
+        result.response.catch(() => {});
         const streamedParts: any[] = [];
         for await (const chunk of result.stream) {
           guard.bump();
@@ -438,15 +465,18 @@ export default class GoogleExecutor extends BaseExecutor {
           cleaned[key] = {};
           for (const propKey in parameters[key]) {
             const cleanedProp = this.#cleanParametersForGemini(parameters[key][propKey]);
-            // Only include property if it has at least one field after cleaning
-            if (cleanedProp && typeof cleanedProp === 'object' && Object.keys(cleanedProp).length > 0) {
-              cleaned[key][propKey] = cleanedProp;
+            if (cleanedProp && typeof cleanedProp === 'object') {
+              cleaned[key][propKey] = withValue(cleanedProp);
             }
           }
-        } else if (key === 'items' && typeof parameters[key] === 'object') {
-          cleaned[key] = this.#cleanParametersForGemini(parameters[key]);
+        } else if (key === 'items' && parameters[key] && typeof parameters[key] === 'object') {
+          // Gemini takes one schema for all items: a list of them, one per position, is any of them.
+          const items = Array.isArray(parameters[key]) ? { anyOf: parameters[key] } : parameters[key];
+          cleaned[key] = withValue(this.#cleanParametersForGemini(items));
         } else if ((key === 'anyOf' || key === 'allOf' || key === 'oneOf') && Array.isArray(parameters[key])) {
-          cleaned[key] = parameters[key].map((item: any) => this.#cleanParametersForGemini(item));
+          // JSON Schema's `true` is any value. `false` and `null` name no value and are left out, as is a union of none.
+          const members = parameters[key].map((item: any) => (item === true ? {} : item)).filter((item: any) => item && typeof item === 'object');
+          if (members.length > 0) cleaned[key] = members.map((item: any) => withValue(this.#cleanParametersForGemini(item)));
         } else {
           cleaned[key] = parameters[key];
         }
