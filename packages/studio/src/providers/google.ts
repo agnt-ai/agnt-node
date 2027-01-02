@@ -13,6 +13,27 @@ import type { BaseExecutorConfig, Message, InvokeOptions, InvokeResult, InputTra
 import { fileToGeminiPart } from './fileAttachment.js';
 import { streamWithRetry, STREAM_ABSOLUTE_BACKSTOP_MS } from './streaming.js';
 
+/**
+ * A value of any type, as Gemini's Schema says it: each branch has a type, and a schema with `anyOf` has none of its
+ * own (Google's SDK refuses the two together).
+ */
+const ANY_VALUE = {
+  anyOf: [
+    { type: 'string' },
+    { type: 'number' },
+    { type: 'boolean' },
+    { type: 'object' },
+    { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'object' }] } },
+  ],
+};
+
+/**
+ * Gemini wants a type on every property and array item: a cleaned schema that names none (`{}`, or only fields the
+ * cleaner leaves out) takes any value, as JSON Schema reads it.
+ */
+const withValue = (schema: any): any =>
+  ['type', 'enum', 'properties', 'items', 'anyOf', 'oneOf', 'allOf'].some((key) => key in schema) ? schema : { ...schema, ...ANY_VALUE };
+
 export default class GoogleExecutor extends BaseExecutor {
   private client: GoogleGenerativeAI;
 
@@ -116,6 +137,9 @@ export default class GoogleExecutor extends BaseExecutor {
           { contents },
           { signal: guard.signal, timeout: STREAM_ABSOLUTE_BACKSTOP_MS }
         );
+        // The SDK reads the stream twice: a stall, a stop or a break also rejects `response`, which the loop below
+        // leaves before awaiting. The error itself still reaches the retry, from the loop or from the await.
+        result.response.catch(() => {});
         const streamedParts: any[] = [];
         for await (const chunk of result.stream) {
           guard.bump();
@@ -438,13 +462,12 @@ export default class GoogleExecutor extends BaseExecutor {
           cleaned[key] = {};
           for (const propKey in parameters[key]) {
             const cleanedProp = this.#cleanParametersForGemini(parameters[key][propKey]);
-            // Only include property if it has at least one field after cleaning
-            if (cleanedProp && typeof cleanedProp === 'object' && Object.keys(cleanedProp).length > 0) {
-              cleaned[key][propKey] = cleanedProp;
+            if (cleanedProp && typeof cleanedProp === 'object') {
+              cleaned[key][propKey] = withValue(cleanedProp);
             }
           }
-        } else if (key === 'items' && typeof parameters[key] === 'object') {
-          cleaned[key] = this.#cleanParametersForGemini(parameters[key]);
+        } else if (key === 'items' && parameters[key] && typeof parameters[key] === 'object') {
+          cleaned[key] = withValue(this.#cleanParametersForGemini(parameters[key]));
         } else if ((key === 'anyOf' || key === 'allOf' || key === 'oneOf') && Array.isArray(parameters[key])) {
           cleaned[key] = parameters[key].map((item: any) => this.#cleanParametersForGemini(item));
         } else {
