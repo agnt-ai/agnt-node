@@ -474,7 +474,9 @@ export default class GoogleExecutor extends BaseExecutor {
           const items = Array.isArray(parameters[key]) ? { anyOf: parameters[key] } : parameters[key];
           cleaned[key] = withValue(this.#cleanParametersForGemini(items));
         } else if ((key === 'anyOf' || key === 'allOf' || key === 'oneOf') && Array.isArray(parameters[key])) {
-          cleaned[key] = parameters[key].map((item: any) => withValue(this.#cleanParametersForGemini(item)));
+          // JSON Schema's `true` is any value. `false` and `null` name no value and are left out, as is a union of none.
+          const members = parameters[key].map((item: any) => (item === true ? {} : item)).filter((item: any) => item && typeof item === 'object');
+          if (members.length > 0) cleaned[key] = members.map((item: any) => withValue(this.#cleanParametersForGemini(item)));
         } else {
           cleaned[key] = parameters[key];
         }

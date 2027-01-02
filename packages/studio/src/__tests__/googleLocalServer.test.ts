@@ -153,4 +153,15 @@ describe('the tools Gemini is sent', () => {
       pair: { type: 'array', items: { anyOf: [text, any] } },
     });
   });
+
+  it.each([
+    ['true in a union is any value', { anyOf: [true, { type: 'string' }] }, { anyOf: [any, { type: 'string' }] }],
+    ['false in a union is left out', { anyOf: [false, { type: 'string' }] }, { anyOf: [{ type: 'string' }] }],
+    ['null in a union is left out', { oneOf: [null, { type: 'string' }] }, { oneOf: [{ type: 'string' }] }],
+    ['a union of none is left out', { type: 'string', anyOf: [false, null] }, { type: 'string' }],
+    ['a list of items takes the same', { type: 'array', items: [true, false, null, { type: 'string' }] }, { type: 'array', items: { anyOf: [any, { type: 'string' }] } }],
+    ['an empty list of items is any value', { type: 'array', items: [] }, { type: 'array', items: any }],
+  ])('%s', async (_, given, expected) => {
+    expect((await sent({ value: given })).properties.value).toEqual(expected);
+  });
 });
